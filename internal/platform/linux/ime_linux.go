@@ -4,7 +4,6 @@ package linux
 
 import (
 	"os"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 	"unsafe"
@@ -292,22 +291,23 @@ func (ime *linuxIME) deleteSurrounding(offset, count int) {
 // candidates in logical pixels. Dividing by the display scale reconciles the
 // two; without it the candidate box drifts towards the bottom-right, further
 // the further the caret is from the origin.
-//
-// VIVA_LINUX_IME_COORD_SCALE overrides the factor when set to a positive
-// number; "1" disables the conversion. This is an escape hatch for panels
-// that use a different coordinate space, not something apps need to set.
 func imeCursorScale(scale float32, getenv func(string) string) float64 {
 	if getenv == nil {
 		return 1
 	}
-	wayland := strings.EqualFold(getenv("XDG_SESSION_TYPE"), "wayland") || getenv("WAYLAND_DISPLAY") != ""
+	// An explicit XDG_SESSION_TYPE wins. A nested X11 session can inherit a
+	// WAYLAND_DISPLAY from its parent; treating that leftover as Wayland would
+	// scale a rectangle the X11 panel already reads correctly. Only fall back
+	// to WAYLAND_DISPLAY when the session type is unset.
+	sessionType := getenv("XDG_SESSION_TYPE")
+	wayland := false
+	if sessionType == "" {
+		wayland = getenv("WAYLAND_DISPLAY") != ""
+	} else {
+		wayland = strings.EqualFold(sessionType, "wayland")
+	}
 	if !wayland {
 		return 1
-	}
-	if override := getenv("VIVA_LINUX_IME_COORD_SCALE"); override != "" {
-		if factor, err := strconv.ParseFloat(override, 64); err == nil && factor > 0 {
-			return factor
-		}
 	}
 	if scale <= 1 {
 		return 1

@@ -36,6 +36,10 @@ func TestIMECursorScaleOnWayland(t *testing.T) {
 		{"wayland display only", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, 2, 0.5},
 		{"mixed case session", map[string]string{"XDG_SESSION_TYPE": "Wayland"}, 2, 0.5},
 		{"x11 session wins", map[string]string{"XDG_SESSION_TYPE": "x11", "WAYLAND_DISPLAY": ""}, 2, 1},
+		// A nested X11 session can inherit WAYLAND_DISPLAY from its parent.
+		// The explicit session type must win over that leftover value.
+		{"x11 wins over inherited wayland display", map[string]string{"XDG_SESSION_TYPE": "x11", "WAYLAND_DISPLAY": "wayland-0"}, 2, 1},
+		{"tty session wins over inherited wayland display", map[string]string{"XDG_SESSION_TYPE": "tty", "WAYLAND_DISPLAY": "wayland-0"}, 2, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,30 +47,5 @@ func TestIMECursorScaleOnWayland(t *testing.T) {
 				t.Errorf("scale=%g vars=%v: factor=%g, want %g", tc.scale, tc.vars, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestIMECursorScaleOverride(t *testing.T) {
-	base := map[string]string{"XDG_SESSION_TYPE": "wayland"}
-	for _, tc := range []struct {
-		override string
-		want     float64
-	}{
-		{"", 0.5},
-		{"1", 1},
-		{"0.75", 0.75},
-		{"2", 2},
-		{"0", 0.5},    // invalid: ignored
-		{"-1", 0.5},   // invalid: ignored
-		{"junk", 0.5}, // invalid: ignored
-	} {
-		vars := map[string]string{}
-		for k, v := range base {
-			vars[k] = v
-		}
-		vars["VIVA_LINUX_IME_COORD_SCALE"] = tc.override
-		if got := imeCursorScale(2, imeEnv(vars)); got != tc.want {
-			t.Errorf("override=%q: factor=%g, want %g", tc.override, got, tc.want)
-		}
 	}
 }
